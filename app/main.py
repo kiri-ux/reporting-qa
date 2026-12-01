@@ -442,6 +442,7 @@ templates.env.globals["flag_owner"] = _flag_owner
 templates.env.filters["first_name"] = lambda v: first_name(v or "")
 from .flag_catalog import ADMIN_ONLY_CODES as _ADMIN_ONLY  # noqa: E402
 from .cycle import pick_period as _pick_period  # noqa: E402
+from starlette.concurrency import run_in_threadpool  # noqa: E402
 templates.env.globals["admin_only_codes"] = _ADMIN_ONLY
 
 
@@ -782,7 +783,7 @@ async def _finish_when_quiet(batch_id: int) -> None:
     await asyncio.sleep(settings.batch_quiet_minutes * 60)
     db = SessionLocal()
     try:
-        finish_batch(db, batch_id, respect_quiet=True)
+        await run_in_threadpool(finish_batch, db, batch_id, respect_quiet=True)
     except Exception:  # noqa: BLE001
         import traceback
         traceback.print_exc()
@@ -873,7 +874,7 @@ async def inbound_mailgun(request: Request, background: BackgroundTasks,
         _log_inbound(db, source="mailgun", sender=sender, subject=subject, files=[],
                      accepted=False, outcome="Email had no attachments.")
         return {"ok": True, "skipped": "no attachments"}
-    batch = process_batch(db, files, source="mailgun", email_from=sender,
+    batch = await run_in_threadpool(process_batch, db, files, source="mailgun", email_from=sender,
                           subject=subject, notify=False, coalesce=True)
     _log_inbound(db, source="mailgun", sender=sender, subject=subject, files=files,
                  accepted=True, outcome=f"Filed under {batch.market or 'no market'} "
@@ -918,7 +919,13 @@ async def inbound_zapier(request: Request, background: BackgroundTasks,
                      outcome="Attachment is not a PDF or a zip, so nothing was checked.")
         return {"ok": True, "skipped": "no pdf attachment",
                 "got": [n for n, _ in files]}
-    batch = process_batch(db, files, source="zapier", email_from=sender,
+    # OFF THE EVENT LOOP. This handler is async, and process_batch is every
+    # check on every PDF in the request - pdftotext plus seconds of regex. Run
+    # inline it held the worker's loop the whole time, so /healthz (async on
+    # purpose, see healthz) could not answer either. On Dec 1, with the month's
+    # reports arriving, both workers sat in it at once, Render's five-second
+    # health check timed out and the service was restarted at 12:22 PM ET.
+    batch = await run_in_threadpool(process_batch, db, files, source="zapier", email_from=sender,
                           subject=subject, market=market, notify=False, coalesce=True)
     _log_inbound(db, source="zapier", sender=sender, subject=subject, files=files,
                  accepted=True, outcome=f"Filed under {batch.market or 'no market'} "
@@ -936,7 +943,7 @@ async def inbound_postmark(request: Request, background: BackgroundTasks,
     sender, subject, files = parse_postmark(payload)
     if not files:
         return {"ok": True, "skipped": "no attachments"}
-    batch = process_batch(db, files, source="postmark", email_from=sender,
+    batch = await run_in_threadpool(process_batch, db, files, source="postmark", email_from=sender,
                           subject=subject, notify=False, coalesce=True)
     background.add_task(_finish_when_quiet, batch.id)
     return {"ok": True, "batch": batch.id, "reports": len(batch.reports)}
@@ -991,7 +998,7 @@ def report_file(report_id: int, db: Session = Depends(get_db)):
 async def upload(files: list[UploadFile] = File(...), market: str = Form(""),
                  db: Session = Depends(get_db)):
     payload = [(f.filename or "file.pdf", await f.read()) for f in files]
-    batch = process_batch(db, payload, source="upload", market=market, subject=market)
+    batch = await run_in_threadpool(process_batch, db, payload, source="upload", market=market, subject=market)
     return RedirectResponse(f"/batch/{batch.id}", status_code=303)
 
 
@@ -3878,7 +3885,7 @@ async def upload_for_expected(period: str = Form(""), market: str = Form(""),
     from .recheck import sibling_for, sibling_of
     # The logo is taken by rendering page one, which needs a page one. A deck
     # has no hash and nothing compares it to anything.
-    logo = header_logo_hash(path) if filekind != PPTX else ""
+    logo = await run_in_threadpool(lambda: header_logo_hash(path) if filekind != PPTX else "")
     logo_bad = is_generic(db, logo) if logo else False
     logo_seen = bool(db.scalar(select(func.count()).select_from(KnownLogo)))
     if no_checks:
@@ -3891,7 +3898,7 @@ async def upload_for_expected(period: str = Form(""), market: str = Form(""),
             result["pages"] = slide_count(path)
     else:
       try:
-        result = run_all(path, filename=file.filename,
+        result = await run_in_threadpool(run_all, path, filename=file.filename,
                          # The row it was uploaded against.
                          for_client=client, expected_products=exp,
                          flight=flight,
@@ -4233,7 +4240,7 @@ async def replace_report(report_id: int, request: Request,
     orders_ok = not _orders_stale(db)
     from .checks.logo import header_logo_hash, is_generic
     from .recheck import sibling_for, sibling_of
-    logo = header_logo_hash(path) if filekind != PPTX else ""
+    logo = await run_in_threadpool(lambda: header_logo_hash(path) if filekind != PPTX else "")
     logo_bad = is_generic(db, logo) if logo else False
     logo_seen = bool(db.scalar(select(func.count()).select_from(KnownLogo)))
     if filekind == PPTX or rep.checks_skipped:
@@ -4245,7 +4252,7 @@ async def replace_report(report_id: int, request: Request,
         rep.checks_skipped = True
     else:
       try:
-        result = run_all(path, filename=rep.filename,
+        result = await run_in_threadpool(run_all, path, filename=rep.filename,
                          for_client=rep.client, expected_products=exp,
                          flight=flight,
                          flight_lines=flight_lines(db, rep.client, rep.account_ids),
