@@ -110,7 +110,13 @@ PRODUCT_TAIL = {
     # device-eligible on a product the device widget does not describe - the
     # breakout read 84% short of a total it was never part of.
     # And a number glued on: Carilion Clinic Foundation's "...Performance Max1".
-    "Performance Max": r"\bPerformance\s+Max\d*\b",
+    #
+    # AND A WORD GLUED ON THE FRONT. Pro Gutter Solutions' second PMax line is
+    # "...Retargeting CustomPerformance Max"; with a \b before "Performance"
+    # it never matched, 103,623 impressions were counted as device-eligible,
+    # and a device breakout that equals the Social Mirror lines to the
+    # impression read 32.8% short.
+    "Performance Max": r"Performance\s+Max\d*\b",
 }
 
 
