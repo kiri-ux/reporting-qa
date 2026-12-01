@@ -2894,6 +2894,15 @@ def check_required_widgets(ctx) -> list[dict]:
                 where=_where(ctx, yt_heads[0].start(1), titles[0])))
         else:
             yt_plus = True                  # ran YouTube, nothing says which
+    # NO YOUTUBE ON THE ORDER, NO YOUTUBE WIDGETS OWED. Paul Sawyier Public
+    # Library bought CTV, and one CTV strategy is named "... - YouTube" - the
+    # inventory it runs on. Read as a YouTube+ buy, it was failed for two
+    # YouTube+ widgets it was never sold (Dec 2026). The order list, when one
+    # is loaded, says what was bought.
+    expected = ctx.get("expected_products")
+    if expected is not None and "YouTube" not in (
+            set(expected) | set(ctx.get("quiet_products") or ())):
+        yt_plus = yt_tv = False
     if yt_plus:
         owed(W_YT_PLACE, 1, "YouTube+")
         # AND ITS CREATIVE BREAKOUT. Pensacola State College's YouTube+ report

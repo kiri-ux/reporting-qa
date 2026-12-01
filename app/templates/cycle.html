@@ -109,7 +109,7 @@
       <input type="hidden" name="period" value="{{ period }}">
       <button class="btn" type="submit">Re-check all {{ stale.total }}</button>
       <span class="acct">Or one check at a time on the
-        <a href="/rules#flags">Reporting flags</a> page.</span>
+        <a href="/rules?tab=flags">Reporting flags</a> page.</span>
     </form>
     {# AND A WAY TO SAY "NOT THIS ONE". Most deploys do not change how a report
        is judged, and the fingerprint cannot tell: it is a hash, and it moves

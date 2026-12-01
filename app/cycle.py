@@ -237,6 +237,18 @@ def working_period(today: dt.date | None = None) -> str:
     return pinned_period() or current_period(today)
 
 
+def pick_period(period: str | None) -> str:
+    """The cycle a page was asked for, or the working one.
+
+    A link pasted with the month name stuck to it - "2026-11. November" - took
+    the whole board down with a ValueError. The YYYY-MM at the front is the
+    request; anything that has none is no request at all.
+    """
+    import re
+    m = re.match(r"\s*(\d{4})-(0[1-9]|1[0-2])", period or "")
+    return f"{m.group(1)}-{m.group(2)}" if m else working_period()
+
+
 def set_working_period(db, period: str, who: str = "") -> None:
     """Pin the board to `period`; "" goes back to following the calendar."""
     from sqlalchemy import select

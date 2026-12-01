@@ -441,6 +441,7 @@ def _flag_owner(finding) -> str:
 templates.env.globals["flag_owner"] = _flag_owner
 templates.env.filters["first_name"] = lambda v: first_name(v or "")
 from .flag_catalog import ADMIN_ONLY_CODES as _ADMIN_ONLY  # noqa: E402
+from .cycle import pick_period as _pick_period  # noqa: E402
 templates.env.globals["admin_only_codes"] = _ADMIN_ONLY
 
 
@@ -1604,7 +1605,7 @@ def cycle_view(request: Request, period: str = Query(""), group: str = Query("")
     from .pace import pace
 
     show_all = rows_ == "all"
-    period = period or working_period()
+    period = _pick_period(period)
     prune_old_pdfs(db)          # cheap, and keeps the disk from filling silently
     cyc = cycle_for(period)
     # Rows this cycle does NOT owe, and why. A report that quietly stops being
@@ -2043,7 +2044,7 @@ def buyer_board(token: str, request: Request, period: str = Query(""),
     group = group_of(token)
     if not group:
         raise HTTPException(404)
-    period = period or working_period()
+    period = _pick_period(period)
     rows, card = _buyer_rows(db, group, period)
     total = len(rows)
     flagged = sum(1 for e in rows if e.report and e.report.buyer_findings)
@@ -2089,7 +2090,7 @@ def buyer_reviewed(token: str, request: Request, on: str = Form(""),
     group = group_of(token)
     if not group:
         raise HTTPException(404)
-    period = period or working_period()
+    period = _pick_period(period)
     mark = (db.query(BuyerReview)
             .filter(BuyerReview.period == period,
                     BuyerReview.group_name == group).one_or_none())
@@ -2121,7 +2122,7 @@ def _buyer_report(db: Session, token: str, report_id: int, period: str):
     group = group_of(token)
     if not group:
         raise HTTPException(404)
-    period = period or working_period()
+    period = _pick_period(period)
     rows, _card = _buyer_rows(db, group, period)
     rep = next((e.report for e in rows
                 if e.report and e.report.id == report_id), None)
@@ -2608,12 +2609,12 @@ def checks_set(request: Request, pick: list[str] = Form(default=[]),
     elif runall:
         from .cycle import working_period
         from .recheck import ALL_KEY, start_job
-        at = period or working_period()
+        at = _pick_period(period)
         start_job(db, f"{ALL_KEY}:{at}", period=at, stale_only=True)
     elif stop:
         from .cycle import working_period
         from .recheck import stop_job
-        at = period or working_period()
+        at = _pick_period(period)
         stop_job(db, stop if ":" in stop else f"{stop}:{at}")
     elif one:
         key, _sep, want = one.partition("|")
@@ -2671,7 +2672,7 @@ def _start_check_run(db: Session, name: str, period: str = "") -> None:
     known = {fn.__name__: label for fn, label in CHECKS}
     if name not in known:
         return
-    period = period or working_period()
+    period = _pick_period(period)
     start_job(db, f"check:{name}:{period}", period=period, stale_only=False,
               products=CHECK_PRODUCTS.get(name), note=known[name][:255],
               count_for=name)
@@ -2689,7 +2690,7 @@ def checks_run_everything(request: Request, period: str = Form(""),
     from .cycle import working_period
     from .recheck import ALL_KEY, start_job
 
-    period = period or working_period()
+    period = _pick_period(period)
     start_job(db, f"{ALL_KEY}:{period}", period=period, stale_only=True)
     return RedirectResponse(_back_to_rules(request, back), status_code=303)
 
@@ -2701,7 +2702,7 @@ def checks_stop(request: Request, stop: str = Form(""), period: str = Form(""),
     from .cycle import working_period
     from .recheck import stop_job
 
-    period = period or working_period()
+    period = _pick_period(period)
     stop_job(db, stop if ":" in stop else f"{stop}:{period}")
     return RedirectResponse(_back_to_rules(request, back), status_code=303)
 
@@ -2967,7 +2968,7 @@ def cycle_audit(request: Request, period: str = Form(""), group: str = Form(""),
 
     from .db import AuditList
 
-    period = period or working_period()
+    period = _pick_period(period)
     saved = db.scalars(select(AuditList)
                        .where(AuditList.period == period)).first()
 
@@ -3053,7 +3054,7 @@ def cycle_audit_call(request: Request, period: str = Form(""),
                                  "at": _eastern(dt.datetime.utcnow(), "%b %-d")})
         return RedirectResponse("/cycle/audit", status_code=303)
 
-    period = period or working_period()
+    period = _pick_period(period)
     ref = (ref or "").strip()[:255]
     name = (who or "").strip() or whoami(request)
     if not ref or call not in ("approved", "rejected", "clear"):
@@ -3274,7 +3275,7 @@ def cycle_links(request: Request, period: str = Query(""), new: str = Query(""),
     from .board import by_group
     from .cycle import working_period, cycle_for, recent_periods
 
-    period = period or working_period()
+    period = _pick_period(period)
     groups = by_group(db, period)
     delivered = _delivered(db, period, groups)
     periods = recent_periods()
