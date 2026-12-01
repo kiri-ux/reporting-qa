@@ -4544,3 +4544,22 @@ def test_line_item_sibling_products_are_not_missing_pages():
         r = run_all(FIXTURES / name)
         assert not [f for f in r["findings"]
                     if f["title"].startswith("No ") and f["title"].endswith(" pages")]
+
+
+def test_a_youtube_named_ctv_strategy_owes_no_youtube_widgets():
+    """Paul Sawyier Public Library bought CTV only; one CTV strategy is named
+    "... - YouTube"."""
+    from app.checks.rules import check_required_widgets
+    text = ("Line Item Performance\n"
+            "Paul Sawyier Public Library - YouTube     10,000    0    0.00%\n")
+    ctx = {"text": text, "products": {"CTV", "YouTube"},
+           "expected_products": {"CTV"}, "page_of": lambda _o: 2}
+    titles = {f["title"] for f in check_required_widgets(ctx)}
+    assert not any("YouTube+" in t for t in titles)
+
+
+def test_a_period_with_text_after_it_is_still_the_period():
+    from app.cycle import pick_period
+    assert pick_period("2026-11. November") == "2026-11"
+    assert pick_period("2026-11.%20November") == "2026-11"
+    assert pick_period("nonsense") == pick_period("")
