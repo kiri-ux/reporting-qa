@@ -4181,6 +4181,17 @@ def test_performance_max_with_a_number_is_not_device_eligible():
     assert not [f for f in r["findings"] if f["code"].startswith("device_")]
 
 
+def test_performance_max_with_a_word_glued_on_is_not_device_eligible():
+    """Pro Gutter Solutions: "...Retargeting CustomPerformance Max"."""
+    from app.checks.rules import is_device_excluded
+    ex = {"Mobile Conquesting", "PPC", "YouTube", "LinkedIn", "Performance Max"}
+    assert is_device_excluded(
+        "Pro Gutter Solutions - Home Improvement/Roofing Services/Retargeting "
+        "CustomPerformance Max", ex)
+    assert not is_device_excluded(
+        "Pro Gutter Solutions - Keyword Social Mirror", ex)
+
+
 def test_a_report_of_only_no_data_widgets_is_blank():
     """Clearfield County Career and Technology Center: two "We don't have any
     data for ..." widgets under the cover header."""
