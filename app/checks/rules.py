@@ -2456,6 +2456,7 @@ def _dooh_only(ctx) -> bool:
 # billboard has neither. A CTV ad runs on Samsung TV Plus and Pluto, which the
 # report lists as Top CTV Publishers - and that widget IS the breakout.
 NO_SITE_APP_AT_ALL = {"DOOH", "Mobile Conquesting"}
+SITE_APP_OFF_MARKETS = ("lotus", "innovisionadvertising", "bayareadigitalsolutions")
 NO_SITE_APP_PRODUCTS = {"DOOH", "CTV", "Social Mirror CTV", "Video",
                         "Amazon CTV", "Amazon Video"}
 
@@ -2472,6 +2473,13 @@ def _site_app_not_owed(ctx, heads: dict) -> bool:
     carries is the right one for what ran", not "CTV reports owe nothing".
     """
     if _dooh_only(ctx):
+        return True
+    # THE WIDGET IS FILTERED OFF FOR THESE PARTNERS. Site and App Performance
+    # (filter 181987) excludes the Lotus, Innovision Advertising and Bay Area
+    # Digital Solutions business units, so their reports never carry it. Daiso
+    # (Lotus Los Angeles - Spanish, 6160, Nov 2026) has AdLib site and app rows
+    # in RZ and was flagged for a widget the dashboard leaves off on purpose.
+    if _flat_name(ctx.get("market") or "").startswith(SITE_APP_OFF_MARKETS):
         return True
     products = {p for p in (ctx.get("products") or set())}
     if not products:

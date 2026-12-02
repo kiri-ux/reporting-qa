@@ -2978,6 +2978,21 @@ def test_barck_still_owes_site_and_app_where_it_would_list_something():
     assert "widget_missing" in {f["code"] for f in check_required_widgets(ctx)}
 
 
+def test_partners_the_site_and_app_widget_is_filtered_off_for_owe_nothing():
+    """Daiso is under Lotus Los Angeles, and the Site and App widget's filter
+    leaves Lotus, Innovision Advertising and Bay Area Digital Solutions off."""
+    from app.checks.rules import check_required_widgets
+    text = "BARCK+ Visit Performance\nSocial Mirror Creative Performance\n"
+    base = {"text": text, "products": {"Social Mirror", "Meta"},
+            "page_of": lambda _o: 4}
+    for market in ("Lotus Los Angeles - Spanish", "Innovision Advertising",
+                   "Bay Area Digital Solutions"):
+        out = check_required_widgets(dict(base, market=market))
+        assert not [f for f in out if "Site and App" in f["title"]], market
+    out = check_required_widgets(dict(base, market="Rethink Media Group"))
+    assert [f for f in out if "Site and App" in f["title"]]
+
+
 # --------------------------------------- a column of zeroes is not a result
 def test_a_completion_rate_of_zero_on_every_row_is_flagged():
     """It is the one number a video or CTV buy exists to report, and KB House
