@@ -840,3 +840,26 @@ def test_the_campaign_total_is_spread_over_the_flight():
     assert row["impressions"] == 33333                 # the monthly goal stays
     assert round(row["flight_goal"]["impressions"]) == round(66666 * 30 / 44)
     assert round(row["flight_goal"]["budget"]) == round(1000 * 30 / 44)
+
+
+def test_the_clients_other_orders_count_when_the_report_name_differs():
+    """Blessing Health System - Recruitment: the file names LinkedIn order
+    29741; CTV and the rest are live on 29704 under the order list's name."""
+    eng = _ce("sqlite://")
+    _B.metadata.create_all(eng)
+    s = _sm(bind=eng)()
+    s.add_all([
+        _OL(market="M", client="Blessing Health System", account_ids="29741",
+            product="LinkedIn", starts_on=_d.date(2026, 1, 1),
+            ends_on=_d.date(2026, 12, 31)),
+        _OL(market="M", client="Blessing Health System", account_ids="29704",
+            product="CTV", starts_on=_d.date(2026, 1, 1),
+            ends_on=_d.date(2026, 12, 31)),
+        _OL(market="M", client="Somebody Else", account_ids="11111",
+            product="Meta", starts_on=_d.date(2026, 1, 1),
+            ends_on=_d.date(2026, 12, 31)),
+    ])
+    s.commit()
+    got = expected_products(s, "Blessing Health System - Recruitment LinkedIn",
+                            "29741", period="2026-11")
+    assert got == {"LinkedIn", "CTV"}
