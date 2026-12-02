@@ -863,3 +863,52 @@ def test_the_clients_other_orders_count_when_the_report_name_differs():
     got = expected_products(s, "Blessing Health System - Recruitment LinkedIn",
                             "29741", period="2026-11")
     assert got == {"LinkedIn", "CTV"}
+
+
+def test_a_strategy_name_that_leaves_off_amazon_is_the_amazon_buy():
+    """Cornerstone Auto Service bought Amazon CTV and Amazon Video and named its
+    strategies "... Behavioral CTV" and "... Behavioral Video"."""
+    from app.checks.parser import extract_tables
+    from app.checks.products import detect
+    from app.checks.rules import check_products
+    text = ("Line Item Performance\n"
+            " Line Item Name                                   Impressions   Clicks   CTR\n"
+            " Cornerstone Auto Service - Owners Behavioral Video   34,959   723   2.07%\n"
+            " Cornerstone Auto Service - Owners Behavioral CTV      8,934     0   0.00%\n\n"
+            "Amazon Premium CTV Creative Performance\n"
+            "Amazon Premium Video Creative Performance\n")
+    tables = extract_tables(text)
+    found = detect(text, tables)
+    assert {"CTV", "Video", "Amazon CTV", "Amazon Video"} <= found
+    ctx = {"text": text, "tables": tables, "products": found,
+           "expected_products": {"Amazon CTV", "Amazon Video"}}
+    assert [f["code"] for f in check_products(ctx)] == []
+    # A plain CTV widget is a CTV buy nobody ordered.
+    text2 = text + "Connected TV (CTV) Creative Performance\n"
+    tables2 = extract_tables(text2)
+    ctx2 = dict(ctx, text=text2, tables=tables2, products=detect(text2, tables2))
+    out = check_products(ctx2)
+    assert [f["code"] for f in out] == ["product_rogue"]
+    assert out[0]["title"].endswith(": CTV")
+
+
+def test_social_mirror_ctvs_ai_creative_widget_is_not_social_mirror():
+    from app.checks.parser import extract_tables
+    from app.checks.products import detect
+    from app.checks.rules import check_products
+    text = ("Line Item Performance\n"
+            " Line Item Name                                   Impressions   Clicks   CTR\n"
+            " IBEW - Retargeting Lookalike Social Mirror CTV   8,162   5   0.06%\n"
+            " IBEW - Retargeting Social Mirror                 7,104   4   0.06%\n\n"
+            "Social Mirror Creative AI Performance\n"
+            "Social Mirror CTV Creative Performance\n")
+    tables = extract_tables(text)
+    ctx = {"text": text, "tables": tables, "products": detect(text, tables),
+           "expected_products": {"Social Mirror CTV"}}
+    assert "Social Mirror" in ctx["products"]
+    assert check_products(ctx) == []
+    # Social Mirror's own creative widget is Social Mirror.
+    text2 = text + "Social Mirror Creative Performance\n"
+    tables2 = extract_tables(text2)
+    ctx2 = dict(ctx, text=text2, tables=tables2, products=detect(text2, tables2))
+    assert [f["code"] for f in check_products(ctx2)] == ["product_rogue"]

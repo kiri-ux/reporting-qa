@@ -1063,6 +1063,35 @@ def _product_trace(expected: set, found: set, why=None,
     return rows
 
 
+# A STRATEGY NAME THAT LEAVES OFF HALF THE PRODUCT. Cornerstone Auto Service
+# (7236, Nov 2026) bought Amazon CTV and Amazon Video, printed the Amazon
+# widgets, and named its strategies "... Behavioral CTV" and "... Behavioral
+# Video" - so the name tails added plain CTV and Video with no live order. IBEW
+# Local Union 270 (6640) runs Social Mirror CTV only; one strategy name wrapped
+# in the PDF as "... Retargeting Social Mirror" / "CTV", and the AI creative
+# widget is titled "Social Mirror Creative AI Performance" on CTV buys too.
+# When the ordered product is on the report and the plain one has no widget of
+# its own, the name is the ordered product.
+SIBLING_OF = {"CTV": "Amazon CTV", "Video": "Amazon Video",
+              "Social Mirror": "Social Mirror CTV"}
+AI_CREATIVE_HEAD = re.compile(r"(?m)^.*Social Mirror Creative AI Performance.*$")
+
+
+def _named_for_its_sibling(ctx, product, expected, found) -> bool:
+    sib = SIBLING_OF.get(product)
+    if not sib or sib not in expected or sib not in found:
+        return False
+    text, tables = ctx.get("text"), ctx.get("tables")
+    if text is None or tables is None:
+        return False
+    from .products import detect
+    own = detect(AI_CREATIVE_HEAD.sub("", text),
+                 [t for t in tables
+                  if not AI_CREATIVE_HEAD.search(t.title or "")],
+                 sections_only=True)
+    return product not in own
+
+
 def check_products(ctx) -> list[dict]:
     """Compare the products on the report against the products the client's live
     orders say should be there. Skips silently when no order list is loaded."""
@@ -1110,6 +1139,7 @@ def check_products(ctx) -> list[dict]:
     # for exactly the right reason.
     if ctx.get("is_lifetime"):
         rogue = []
+    rogue = [p for p in rogue if not _named_for_its_sibling(ctx, p, expected, found)]
     if rogue and expected:
         out.append(_f("product_rogue", "fail",
                       "On the report with no live order: " + ", ".join(rogue),
