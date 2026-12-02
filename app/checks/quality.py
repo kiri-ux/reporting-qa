@@ -2000,6 +2000,7 @@ VISITS_LABEL = re.compile(r"^\s*Visits\s{2,}Estimated Visits", re.M)
 # "CHEVROLET OF   420 Central   Bloomsburg   PA   17815   1"
 STORE_ROW = re.compile(r"\s{2,}[A-Z]{2}\s{2,}\d{5}\s+([\d,]+)\s*$")
 INT_ONLY = re.compile(r"^[\d,]+$")
+STORE_ROW_CAP = 10
 
 
 def _store_place(line: str) -> str:
@@ -2076,6 +2077,14 @@ def store_visits(text: str) -> dict | None:
     # The note can print ABOVE the table's title as well as inside it -
     # Fiesta Auto Insurance's sits on the line over "Visits by Store Location".
     clipped = "Grid contains more rows" in "\n".join(lines[max(0, start - 4):end + 1])
+    # THE TABLE STOPS AT TEN ROWS, NOTE OR NO NOTE. The widget's row cap is
+    # ten, and the "Grid contains more rows" line does not always print -
+    # Circle K (7409, Nov 2026) listed its top 10 stores (1,657 visits) under
+    # a headline of 77 locations and 1,836 visits with no note anywhere on the
+    # page. Ten rows under a larger location count is that cap, not a mismatch.
+    if (not clipped and len(rows) == STORE_ROW_CAP and locations is not None
+            and locations > STORE_ROW_CAP):
+        clipped = True
     return {"locations": locations, "rows": rows, "visits": visits,
             "clipped": clipped, "places": places,
             # A row whose address would not parse is counted on its own rather

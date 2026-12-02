@@ -789,6 +789,31 @@ def test_a_clipped_table_is_not_expected_to_add_up():
     assert q.check_store_visits({"text": text}) == []
 
 
+def test_ten_rows_under_a_bigger_location_count_is_the_row_cap():
+    rows = "".join(f"                                        Circle K   {100 + n} Main St   Raleigh   NC   2760{n}   {50 - n}\n"
+                   for n in range(10))
+    text = (STORES.replace("                          3\n", "                          77\n")
+            .replace("           204     ", "           1,836     "))
+    head, _, tail = text.partition("                                        Close's Lumber   142")
+    tail = tail[tail.index("\n\n"):]
+    text = head + rows + tail
+    got = q.store_visits(text)
+    assert len(got["rows"]) == 10 and got["locations"] == 77 and got["clipped"]
+    assert q.check_store_visits({"text": text}) == []
+
+
+def test_ten_rows_that_should_be_all_of_them_still_have_to_add_up():
+    rows = "".join(f"                                        Circle K   {100 + n} Main St   Raleigh   NC   2760{n}   {50 - n}\n"
+                   for n in range(10))
+    text = (STORES.replace("                          3\n", "                          10\n")
+            .replace("           204     ", "           1,836     "))
+    head, _, tail = text.partition("                                        Close's Lumber   142")
+    tail = tail[tail.index("\n\n"):]
+    text = head + rows + tail
+    out = q.check_store_visits({"text": text})
+    assert any(f["code"] == "store_visits_mismatch" for f in out)
+
+
 def test_the_samples_visits_page_reconciles(sample):
     got = q.store_visits(sample)
     assert got and got["locations"] == 1 and got["rows"] == [1.0] and got["visits"] == 1
