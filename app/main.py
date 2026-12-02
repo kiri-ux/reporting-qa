@@ -792,6 +792,29 @@ async def _finish_when_quiet(batch_id: int) -> None:
         db.close()
 
 
+# THE QUIET TIMER IS NOT A REQUEST'S BACKGROUND TASK.
+#
+# It used to be background.add_task, which runs inside the request, so uvicorn
+# counts it as an open request. A worker that reached --max-requests then sat
+# in "Waiting for background tasks to complete" for up to the full quiet period
+# (12 minutes) before exiting, and gunicorn starts the replacement only after
+# the old one exits. Two workers draining at once left nothing to answer
+# /healthz, and Render restarted the instance (Dec 2 2026, 3:22 and 3:53 PM,
+# plus four earlier alerts).
+#
+# A plain task is not waited on: a recycle cancels it, and sweep_stale sends
+# the digest on the next dashboard load, which is what it was already for.
+# The set keeps a reference so the loop does not garbage-collect the task.
+_QUIET_TIMERS: set = set()
+
+
+def _start_quiet_timer(batch_id: int) -> None:
+    import asyncio
+    task = asyncio.get_running_loop().create_task(_finish_when_quiet(batch_id))
+    _QUIET_TIMERS.add(task)
+    task.add_done_callback(_QUIET_TIMERS.discard)
+
+
 
 def _log_inbound(db: Session, *, source: str, sender: str, subject: str,
                  files: list, accepted: bool, outcome: str,
@@ -879,7 +902,7 @@ async def inbound_mailgun(request: Request, background: BackgroundTasks,
     _log_inbound(db, source="mailgun", sender=sender, subject=subject, files=files,
                  accepted=True, outcome=f"Filed under {batch.market or 'no market'} "
                                         f"for {batch.period}.", batch=batch)
-    background.add_task(_finish_when_quiet, batch.id)
+    _start_quiet_timer(batch.id)
     return {"ok": True, "batch": batch.id, "reports": len(batch.reports)}
 
 
@@ -930,7 +953,7 @@ async def inbound_zapier(request: Request, background: BackgroundTasks,
     _log_inbound(db, source="zapier", sender=sender, subject=subject, files=files,
                  accepted=True, outcome=f"Filed under {batch.market or 'no market'} "
                                         f"for {batch.period}.", batch=batch)
-    background.add_task(_finish_when_quiet, batch.id)
+    _start_quiet_timer(batch.id)
     return {"ok": True, "batch": batch.id, "market": batch.market,
             "period": batch.period, "reports": len(batch.reports)}
 
@@ -945,7 +968,7 @@ async def inbound_postmark(request: Request, background: BackgroundTasks,
         return {"ok": True, "skipped": "no attachments"}
     batch = await run_in_threadpool(process_batch, db, files, source="postmark", email_from=sender,
                           subject=subject, notify=False, coalesce=True)
-    background.add_task(_finish_when_quiet, batch.id)
+    _start_quiet_timer(batch.id)
     return {"ok": True, "batch": batch.id, "reports": len(batch.reports)}
 
 
