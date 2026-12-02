@@ -1006,6 +1006,20 @@ def client_lines(db: Session, client: str, account_ids: str):
         by_name = bool(norm and re.sub(r"[^a-z0-9]", "", l.client.lower()) == norm)
         if by_id or by_name:
             hit.append(l)
+    # AND THE CLIENT'S OTHER ORDERS. Blessing Health System - Recruitment's
+    # file is named for its LinkedIn order, 29741; its CTV, Mobile Conquesting,
+    # Social Mirror and TikTok lines are on 29704, live through December, under
+    # the order list's own spelling of the client - which is not the name on
+    # the report. The id match found 29741 and nothing else, and the report was
+    # failed for four products "with no live order". An order the id matched
+    # names its client; every line under that name is the same client's.
+    names = {re.sub(r"[^a-z0-9]", "", l.client.lower()) for l in hit
+             if ids and (ids & _keyify(l.client, l.account_ids))}
+    names.discard("")
+    if names:
+        have = {id(l) for l in hit}
+        hit += [l for l in lines if id(l) not in have
+                and re.sub(r"[^a-z0-9]", "", l.client.lower()) in names]
     return hit or None
 
 

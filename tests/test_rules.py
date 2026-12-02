@@ -4527,7 +4527,9 @@ def test_site_and_app_sorted_by_name_is_flagged():
             " Name   Impressions   Clicks   CTR\n")
     by_name = head + (" (1)   15   0   0.00%\n"
                       " #Alarm Clock   7   0   0.00%\n"
-                      " #Calculator   21   0   0.00%\n")
+                      " #Calculator   21   0   0.00%\n"
+                      " #Compass   4   0   0.00%\n"
+                      " #Dictionary   33   0   0.00%\n")
     out = check_site_sort({"text": by_name})
     assert [f["code"] for f in out] == ["site_sort"]
     by_imps = head + (" Otnews.com   126   0   0.00%\n"
@@ -4574,3 +4576,28 @@ def test_a_period_with_text_after_it_is_still_the_period():
     assert pick_period("2026-11. November") == "2026-11"
     assert pick_period("2026-11.%20November") == "2026-11"
     assert pick_period("nonsense") == pick_period("")
+
+
+def test_a_line_item_grids_total_row_is_not_a_strategy():
+    """AlaTrust Credit Union: the Line Item Performance grid ends in "Total"."""
+    from app.checks.quality import check_strategy_categorized, line_item_names
+    text = ("Line Item Performance\n"
+            "Line Item Name   Impressions   Clicks   CTR\n"
+            "AlaTrust - Geo-Fencing Display   10,000   20   0.20%\n"
+            "AlaTrust - Keyword Social Mirror   5,000   10   0.20%\n"
+            "Total   15,000   30   0.20%\n")
+    assert [n for n, _ in line_item_names(text)] == [
+        "AlaTrust - Geo-Fencing Display", "AlaTrust - Keyword Social Mirror"]
+    assert check_strategy_categorized({"text": text}) == []
+
+
+def test_site_and_app_from_two_sources_is_two_sorted_runs():
+    """Greg Franklin: AdLib sites down to textplus.com 546, then DAZN 40,119."""
+    from app.checks.quality import check_site_sort
+    text = ("Site and App Performance\n"
+            " Name   Impressions   Clicks   CTR\n"
+            " foxnews.com   9,697   10   0.10%\n"
+            " textplus.com   546   1   0.18%\n"
+            " DAZN   40,119   0   0.00%\n"
+            " Telly   2,256   0   0.00%\n")
+    assert check_site_sort({"text": text}) == []

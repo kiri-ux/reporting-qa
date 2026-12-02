@@ -393,6 +393,12 @@ def line_item_names(text: str) -> list[tuple[str, int]]:
         # line item sum came up short by exactly the DOOH figure.
         two = m.group(1).strip().upper().startswith("DOOH")
         for name, at in grid_rows(text, m.end(), min_cells=2 if two else 3):
+            # THE GRID'S OWN TOTAL ROW. AlaTrust Credit Union's Line Item
+            # Performance ends in a "Total" row; read as a line item it was
+            # failed for naming no product, and it would double every sum taken
+            # over these rows. parser.Table.total() skips it the same way.
+            if re.sub(r"\s+", " ", name or "").strip().lower() in ("total", "grand total"):
+                continue
             if at not in seen:
                 seen.add(at)
                 out.append((name, at))
@@ -1744,10 +1750,16 @@ def check_site_sort(ctx) -> list[dict]:
     and the placements that carried the campaign were pages away. Ties are
     fine; any row with more impressions than the row above it is not.
     """
+    # ONE RESTART IS THE SECOND DATA SOURCE. Widget 326358 is saved sorted by
+    # impressions, but TapClicks sorts each service on its own and prints the
+    # second one's rows after the first: Greg Franklin's AdLib sites run 9,697
+    # down to textplus.com at 546, then DAZN at 40,119. Each run is in order.
+    # A name-sorted grid (Speakeasy) climbs over and over and is still caught.
     text = ctx.get("text") or ""
     for m in SITE_GRID.finditer(text):
         title = m.group(1).strip()
         prev = None
+        restarts = 0
         for name, at in grid_rows(text, m.end()):
             eol = text.find("\n", at)
             line = text[at:eol if eol > 0 else len(text)]
@@ -1756,7 +1768,9 @@ def check_site_sort(ctx) -> list[dict]:
             if not nums:
                 continue
             row = (GLUED_TITLE.sub("", name).strip(), nums[0])
-            if prev and row[1] > prev[1]:
+            if prev and row[1] > prev[1] and restarts == 0:
+                restarts = 1
+            elif prev and row[1] > prev[1]:
                 return [_f("site_sort", "warn",
                            f"{title} is not sorted by impressions",
                            f"\"{row[0][:40]}\" ({row[1]:,.0f}) "
