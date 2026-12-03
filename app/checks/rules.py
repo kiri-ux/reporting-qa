@@ -188,6 +188,17 @@ def _ctr_basis(ctx) -> tuple[float, float, float, float] | None:
     if not all_i or not imps or abs(all_i - imps) / imps > 0.02:
         return None                 # the grid does not describe this campaign
     keep = [r for r in rows if not CTR_EXCLUDED.search(r[0])]
+    # PMAX ASSET GROUPS. A PMax line item is named after its asset group, so
+    # the name alone does not say it is PMax, but the tile still leaves it out.
+    # Roanoke Symphony 7098: "Live Music Events/Classical Music" (15,742 imps,
+    # 1,263 clicks) is the PMax line; with it kept the rate read 1.10% against
+    # a correct 0.54%. On a report carrying a Performance Max section, a line
+    # with no product word is one of those - the same reading
+    # check_strategy_categorized makes.
+    from .quality import PMAX_SECTION, PRODUCT_WORDS
+    if PMAX_SECTION.search(ctx.get("text") or ""):
+        keep = [r for r in keep
+                if any(w in (r[0] or "").lower() for w in PRODUCT_WORDS)]
     if not keep:
         # Nothing survives the footnote's exclusions, which cannot be what the
         # tile did - it printed a rate, and a rate over nothing is not a
