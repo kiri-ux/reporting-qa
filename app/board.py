@@ -990,6 +990,9 @@ def expected_for(db: Session, period: str,
 
     # And a lifetime that has already gone out is not owed again.
     done = _lifetimes_delivered(db, period)
+    # Lifetimes taken off the board below because one already went out, and
+    # the end each covered - so the monthly rule at the end can still see them.
+    life_in: dict = {}
     # Clients that have had a monthly before, for the one-month-campaign rule
     # below: "first monthly" only means anything if there has not been one.
     seen_before = _clients_with_a_monthly(db, period)
@@ -1086,6 +1089,7 @@ def expected_for(db: Session, period: str,
                                     "why": f"lifetime already delivered in {month_label(when)}",
                                     "kind": "lifetime", "days": 0,
                                     "starts": e.starts_on, "ends": e.ends_on})
+                life_in[(k[0], ck)] = e.ends_on
                 del rows[k]
 
     # A CAMPAIGN SHORTER THAN A MONTH THAT IS ENDING GETS ONE REPORT, NOT TWO.
@@ -1124,6 +1128,40 @@ def expected_for(db: Session, period: str,
                                    f"lifetime covers the same ground",
                             "kind": "monthly", "days": days,
                             "starts": life.starts_on, "ends": life.ends_on})
+        del rows[(mk, ck, kind)]
+
+    # A LIFETIME THAT IS IN MEANS NO MONTHLY IS OWED FOR THE SAME ENDING.
+    #
+    # The client's campaign finished and its lifetime arrived, so a monthly on
+    # top asks the reporter for a second report on the same days - and when it
+    # is missing, a report nobody needs. Jackson County Clerks (order 56471,
+    # ended Nov 2 2026) had lifetime 6174 in and monthly 7538 still asked for;
+    # eleven November orders were in the same state, five showing the monthly
+    # as Missing. Only when the client's whole flight ends on or before the
+    # lifetime's end: a client with a newer order running past it is still
+    # owed its monthly. Same rule as above for a file that already landed -
+    # the row stays and says why, because deleting it would hide the report.
+    for (mk, ck, kind), e in list(rows.items()):
+        if kind != "monthly" or e.forced_by:
+            continue
+        life = rows.get((mk, ck, "lifetime"))
+        if life is not None:
+            covered_to = life.ends_on if life.report is not None else None
+        else:
+            covered_to = life_in.get((mk, ck))
+        if not (covered_to and e.ends_on and e.ends_on <= covered_to):
+            continue
+        if e.report is not None:
+            if not e.covered_by_lifetime:
+                e.covered_by_lifetime = (f"campaign ended {covered_to} and "
+                                         f"its lifetime is in")
+            continue
+        if skipped is not None:
+            skipped.append({"market": e.market, "client": e.client,
+                            "why": f"campaign ended {covered_to} and its "
+                                   f"lifetime is in",
+                            "kind": "monthly", "days": 0,
+                            "starts": e.starts_on, "ends": e.ends_on})
         del rows[(mk, ck, kind)]
 
     out = list(rows.values())
