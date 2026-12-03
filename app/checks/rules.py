@@ -1264,6 +1264,19 @@ def check_month_within_lifetime(ctx) -> list[dict]:
     else:
         month, life, other = mine, sib, "lifetime"
 
+    # A LIFETIME THAT ENDS BEFORE THE MONTH STARTS IS ANOTHER CAMPAIGN. The
+    # sibling is matched on client and cycle only, and a client can have two
+    # campaigns in one cycle: Westmoreland Cultural Trust's November monthly
+    # (7578) was compared to a lifetime printed Sep 2 to Sep 19 (7574), which
+    # was the September TikTok buy, not order 56969.
+    mine_range = ctx.get("date_range")
+    sib_range = sib.get("date_range")
+    if mine_range and sib_range:
+        m_rng, l_rng = ((sib_range, mine_range) if ctx.get("is_lifetime")
+                        else (mine_range, sib_range))
+        if l_rng[1] < m_rng[0] or l_rng[0] > m_rng[1]:
+            return []
+
     trace, bad = [], []
     for label, key in (("Impressions", "impressions"), ("Clicks", "clicks")):
         m, l = month.get(key), life.get(key)

@@ -2821,6 +2821,27 @@ def test_it_reads_the_same_from_either_side_of_the_pair():
     assert len(out) == 1 and "5,710,018" in out[0]["detail"]
 
 
+def test_a_lifetime_for_another_campaign_is_not_the_months_campaign():
+    """Westmoreland Cultural Trust: November monthly 7578 against lifetime
+    7574, printed Sep 2 to Sep 19 - a different campaign."""
+    from app.checks.rules import check_month_within_lifetime as chk
+    nov = (dt.date(2026, 11, 1), dt.date(2026, 11, 30))
+    sep = (dt.date(2026, 9, 2), dt.date(2026, 9, 19))
+    ctx = {"is_lifetime": False, "text": "x", "imps": 91_004, "clicks": 799,
+           "date_range": nov,
+           "sibling": {"impressions": 82_863, "clicks": 623, "is_lifetime": True,
+                       "date_range": sep}}
+    assert chk(ctx) == []
+    # From the lifetime's side too.
+    assert chk({"is_lifetime": True, "text": "x", "imps": 82_863, "clicks": 623,
+                "date_range": sep,
+                "sibling": {"impressions": 91_004, "clicks": 799,
+                            "is_lifetime": False, "date_range": nov}}) == []
+    # A lifetime that does cover the month is still compared.
+    ctx["sibling"]["date_range"] = (dt.date(2026, 9, 2), dt.date(2026, 11, 30))
+    assert len(chk(ctx)) == 1
+
+
 def test_a_month_inside_its_lifetime_says_nothing():
     from app.checks.rules import check_month_within_lifetime as chk
     assert chk({"is_lifetime": False, "text": "x", "imps": 300_000, "clicks": 40,
