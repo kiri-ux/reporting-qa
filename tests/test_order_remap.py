@@ -1609,3 +1609,58 @@ def test_a_report_silenced_by_stale_orders_is_queued_by_the_re_read(db):
     assert elsewhere.rules_version == "current", "queued a report it is not about"
     # And it is idempotent - a second re-read has nothing left to do.
     assert queue_stood_down(db) == 0
+
+
+def _jackson(db, *, monthly_file: bool, later_order: bool = False):
+    import datetime as dt
+    from app.db import Batch, OrderLine, Report
+    D = dt.date.fromisoformat
+    b = Batch(email_subject="x", received_at=dt.datetime(2026, 12, 1))
+    db.add(b)
+    db.flush()
+    db.add(OrderLine(market="M", client="Jackson County Clerks", account_ids="56471",
+                     line_ids="9", product="Online Audio", campaign="Online Audio Ads",
+                     live=True, starts_on=D("2026-09-01"), ends_on=D("2026-11-20"),
+                     order_starts_on=D("2026-09-01"), order_ends_on=D("2026-11-20")))
+    if later_order:
+        db.add(OrderLine(market="M", client="Jackson County Clerks", account_ids="57001",
+                         line_ids="10", product="Display", campaign="Display Ads",
+                         live=True, starts_on=D("2026-11-25"), ends_on=D("2027-02-28"),
+                         order_starts_on=D("2026-11-25"), order_ends_on=D("2027-02-28")))
+
+    def rep(name, life):
+        db.add(Report(batch_id=b.id, filename=name, client="Jackson County Clerks",
+                      market="M", period="2026-11", account_ids="56471",
+                      severity="fail", findings=[], checks=[], acked=[],
+                      review_state="new", stored_path="", rules_version="x",
+                      is_lifetime=life))
+    rep("life.pdf", True)
+    if monthly_file:
+        rep("month.pdf", False)
+    db.commit()
+
+
+def test_a_monthly_is_not_owed_once_the_lifetime_is_in(db):
+    from app.board import expected_for
+    _jackson(db, monthly_file=False)
+    skipped = []
+    rows = {e.kind: e for e in expected_for(db, "2026-11", skipped=skipped)}
+    assert "monthly" not in rows, rows
+    assert rows["lifetime"].report is not None
+    assert any(s["kind"] == "monthly" and "lifetime is in" in s["why"]
+               for s in skipped)
+
+
+def test_a_monthly_that_landed_next_to_its_lifetime_says_so(db):
+    from app.board import expected_for
+    _jackson(db, monthly_file=True)
+    rows = {e.kind: e for e in expected_for(db, "2026-11")}
+    assert rows["monthly"].report is not None
+    assert "lifetime is in" in rows["monthly"].covered_by_lifetime
+
+
+def test_a_client_with_a_newer_order_still_owes_its_monthly(db):
+    from app.board import expected_for
+    _jackson(db, monthly_file=False, later_order=True)
+    rows = {e.kind for e in expected_for(db, "2026-11")}
+    assert "monthly" in rows
