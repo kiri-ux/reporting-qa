@@ -2015,3 +2015,19 @@ def test_an_empty_linkedin_page_is_not_linkedin():
     full = ("LinkedIn Spend Performance\nDoes not include management fee\n"
             "$1,762.52\n")
     assert detect(full, []) == {"LinkedIn"}
+
+
+def test_a_pmax_asset_group_line_is_left_out_of_the_ctr():
+    """Roanoke Symphony 7098. The PMax line is named after its asset group, so
+    nothing in its name says PMax - but the tile leaves it out all the same."""
+    from app.checks.rules import check_headline_ctr
+    text = """ Performance Max Week by Week Spend Performance
+ Line Item Performance
+ Line Item Name                                     Impressions   Clicks    CTR
+ Roanoke Symphony - Behavioral Display                  120,000      650   0.54%
+ Roanoke Symphony - AI Social Mirror                     61,286      332   0.54%
+ Roanoke Symphony - Live Music Events/Classical Music    15,742    1,263   8.02%
+"""
+    out = check_headline_ctr({"text": text, "imps": 197028, "clicks": 2245,
+                              "ctr": 0.54})
+    assert [f["code"] for f in out] == ["ctr_excludes_products"]
