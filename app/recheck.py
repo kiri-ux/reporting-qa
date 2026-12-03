@@ -181,7 +181,29 @@ def sibling_for(db, client: str, period: str, market: str,
             # read off page nine by a parser that has since been corrected -
             # and the monthly was failed for printing 54,544 against it, three
             # builds running. The check abstains on a stale half now.
-            "fresh": (other.rules_version or "") == rules_version()}
+            "fresh": (other.rules_version or "") == rules_version(),
+            "date_range": _printed_range(other.stored_path)}
+
+
+def _printed_range(stored_path: str):
+    """The date range printed on page one of a stored report, or None.
+
+    The month-inside-the-campaign comparison needs to know the two reports are
+    about the same campaign. Westmoreland Cultural Trust's November monthly
+    (7578, order 56969) was failed against a lifetime printed Sep 2 to Sep 19 -
+    a September TikTok campaign that happened to share the client and cycle.
+    """
+    if not stored_path:
+        return None
+    try:
+        from pathlib import Path
+        from .checks.parser import date_range, pdf_text
+        path = Path(stored_path)
+        if not path.is_file():
+            return None
+        return date_range(pdf_text(path, 1, 1))
+    except Exception:                       # noqa: BLE001
+        return None
 
 
 def sibling_of(db, rep) -> dict:
