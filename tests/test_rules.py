@@ -4616,3 +4616,28 @@ def test_site_and_app_from_two_sources_is_two_sorted_runs():
             " DAZN   40,119   0   0.00%\n"
             " Telly   2,256   0   0.00%\n")
     assert check_site_sort({"text": text}) == []
+
+
+def test_a_cancelled_campaign_with_no_serve_date_is_not_cut_short():
+    """Jiffy Lube Altoona, 7573: cancelled 10 Nov, lines still dated 31 Dec,
+    lifetime printed to 9 Nov. The expected end was the 3 Dec cutoff."""
+    from app.checks.rules import check_date_range
+    from app.cycle import cycle_for
+    cut = cycle_for("2026-11").lifetime_cutoff
+    lines = [{"order": "43716", "lines": n, "product": p, "stopped": True,
+              "live": False, "starts": dt.date(2025, 3, 1), "ends": dt.date(2026, 12, 31)}
+             for n, p in (("114043", "YouTube"), ("131600", "Social Mirror"),
+                          ("131601", "Video"))]
+    ctx = {"date_range": (dt.date(2025, 3, 1), dt.date(2026, 11, 9)),
+           "is_lifetime": True, "flight": (dt.date(2025, 3, 1), cut),
+           "flight_lines": lines, "period": "2026-11"}
+    assert not any(f["code"] == "lifetime_cut" for f in check_date_range(ctx))
+
+    # A line that really ends at that date is a real end, and still has to be met.
+    lines[0]["ends"] = cut
+    assert any(f["code"] == "lifetime_cut" for f in check_date_range(ctx))
+
+    # And a live line keeps the check on.
+    lines[0]["ends"] = dt.date(2026, 12, 31)
+    lines[1]["stopped"] = False
+    assert any(f["code"] == "lifetime_cut" for f in check_date_range(ctx))

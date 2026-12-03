@@ -1961,7 +1961,23 @@ def check_date_range(ctx) -> list[dict]:
                 f"Printed {printed}, but this client's earliest order starts "
                 f"{w_start.strftime(fmt)}. Re-pull with the range set to the full flight.",
                 trace=trace, where=DATE_RANGE))
-        if w_end and (end - w_end).days < -3:
+        # A STOPPED CAMPAIGN WITH NO SERVE DATE HAS NO KNOWN END. When every
+        # line is cancelled or complete and none ends inside the window, the
+        # expected end falls back to the last serve day, and failing that to
+        # the cycle's lifetime cutoff - which is a placeholder, not a date the
+        # campaign ran to. Jiffy Lube Altoona (7573, order 43716) was cancelled
+        # on 10 Nov 2026 with its lines still dated 31 Dec; the lifetime
+        # correctly stopped on 9 Nov and failed against the 3 Dec cutoff.
+        end_unknown = False
+        if w_end and flines and all(l.get("stopped") for l in flines) and \
+                not any(l.get("ends") == w_end for l in flines):
+            try:
+                from ..cycle import cycle_for
+                end_unknown = (ctx.get("period") and
+                               w_end == cycle_for(ctx["period"]).lifetime_cutoff)
+            except Exception:              # noqa: BLE001
+                end_unknown = False
+        if w_end and not end_unknown and (end - w_end).days < -3:
             out.append(_f(
                 "lifetime_cut", "fail", "Lifetime report stops before the campaign ends",
                 f"Printed {printed}, but the latest order runs to {w_end.strftime(fmt)}.",
