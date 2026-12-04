@@ -879,32 +879,11 @@ def expected_for(db: Session, period: str,
             if product not in e.products:
                 e.products.append(product)
 
-    # SEO AND LIVE CHAT AND NOTHING ELSE IS TWO REPORTS, NOT ONE.
-    #
-    # Live Chat never brings a report with it - it is sold alongside something
-    # else and appears on that something's report. When the something else is
-    # SEO, that report is a separate file pulled outside TapClicks, so there is
-    # nowhere for the Live Chat to go: Alegre Construction had an SEO row, a
-    # live Live Chat line, and no monthly at all, so the Live Chat quietly
-    # vanished and the board could only say "worth a closer look".
-    #
-    # The client IS running another product, which is the test Live Chat has
-    # always had. So they are owed a monthly, and it carries the Live Chat.
-    for (mk, ck), products in ride_along.items():
-        if not products or (mk, ck, "monthly") in rows:
-            continue
-        seo_row = rows.get((mk, ck, "seo"))
-        if seo_row is None:
-            continue                     # nothing else running: no report owed
-        rows[(mk, ck, "monthly")] = Expected(
-            market=seo_row.market, group=seo_row.group, client=seo_row.client,
-            kind="monthly", account_ids=seo_row.account_ids,
-            line_ids=seo_row.line_ids, line_ids_of=dict(seo_row.line_ids_of),
-            buyer=seo_row.buyer,
-            reporter=seo_row.reporter, products=sorted(products),
-            starts_on=seo_row.starts_on, ends_on=seo_row.ends_on,
-            statuses=list(seo_row.statuses),
-            order_status=dict(seo_row.order_status))
+    # SEO AND LIVE CHAT IS THE SEO REPORT ONLY. Live Chat alone needs no
+    # report (kiri, Dec 4 2026), and SEO is pulled outside TapClicks, so a
+    # client running SEO and Live Chat gets no monthly. This replaced the rule
+    # that built one for Alegre Construction; Red Hawk Fire Protection CK's
+    # Nov monthly was then failed as a blank report.
 
     # AND EVERY PILL GETS ITS COLOR.
     #
