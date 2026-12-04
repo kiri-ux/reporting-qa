@@ -933,16 +933,15 @@ def _seo_chat(db):
     orders_io.import_io_export(db, (hdr + rows).encode(), period="2026-08")
 
 
-def test_seo_and_live_chat_is_two_reports(live):
-    """Live Chat appears on the report of whatever it was sold with. When that
-    is SEO, the SEO report is a separate file pulled outside TapClicks - so
-    there was nowhere for the Live Chat to go and it quietly vanished."""
+def test_seo_and_live_chat_is_the_seo_report_only(live):
+    """Live Chat alone needs no report (kiri, Dec 4 2026). SEO is its own file,
+    so SEO plus Live Chat owes no monthly - Red Hawk Fire Protection CK."""
     _c, db, _dbm, _t = live
     _seo_chat(db)
     from app import board
     rows = {(e.client, e.kind): e for e in board.expected_for(db, "2026-08")}
     assert rows[("Alegre", "seo")].products == ["SEO"]
-    assert rows[("Alegre", "monthly")].products == ["Live Chat"]
+    assert ("Alegre", "monthly") not in rows
 
 
 def test_live_chat_on_its_own_is_still_no_report(live):
