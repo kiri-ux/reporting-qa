@@ -12,7 +12,7 @@ from __future__ import annotations
 import os
 
 # ---- bump this on every deploy you need to confirm -------------------------
-BUILD = "2026.12.03-350"
+BUILD = "2026.12.04-351"
 BUILD_NOTES = ("")
 
 # ---------------------------------------------------------------------------

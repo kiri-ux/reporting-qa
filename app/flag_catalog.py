@@ -117,6 +117,11 @@ FLAG_GROUPS: list[tuple[str, list[tuple[str, str, str, bool, str]]]] = [
          "AND there is blank space under the grid (meaning more rows "
          "could fit), send to Alyssa. If it's clear there are more "
          "locations than can be visible, check off the flag."),
+        ("check_daily_ends_early",
+         "A by-day table stops before the last day of the month.",
+         REPORTER, False,
+         "The report was pulled before the last days of data landed. "
+         "Check the data is in now, then repull."),
         ("check_month_within_lifetime",
          "One month reports more than the whole campaign has ever delivered.",
          REPORTER, False,
@@ -492,6 +497,8 @@ FINDING_KINDS: list[tuple[str, str, tuple[str, ...]]] = [
      ("store_locations_mismatch", "store_visits_mismatch")),
     ("month_over_lifetime", "The month reports more than the whole campaign",
      ("month_over_lifetime",)),
+    ("daily_ends_early", "Daily table ends before the period does",
+     ("daily_ends_early",)),
     ("totals_leave_out", "Top-line numbers leave some products out",
      ("clicks_exclude_products", "ctr_excludes_products",
       "clicks_part_explained")),

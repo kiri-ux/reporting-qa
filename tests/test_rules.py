@@ -4662,3 +4662,39 @@ def test_a_cancelled_campaign_with_no_serve_date_is_not_cut_short():
     lines[0]["ends"] = dt.date(2026, 12, 31)
     lines[1]["stopped"] = False
     assert any(f["code"] == "lifetime_cut" for f in check_date_range(ctx))
+
+
+def _adapt_text(last_day: int, created: str = "Dec 02, 2026") -> str:
+    rows = "\n".join(f"Nov {d:02d}, 2026           {1000 + d:,}           {100 + d}"
+                     for d in range(1, last_day + 1))
+    return (f"Digital Marketing Report for Win-River Resort & Casino\n"
+            f"Date range Nov 01, 2026 to Nov 30, 2026\n"
+            f"Created On {created}\n\n"
+            f"Reach and Frequency Performance by Day\n\n"
+            f" Date            Reach        Frequency\n\n{rows}\n\n"
+            f"Device Performance\n")
+
+
+def test_a_daily_table_ending_before_month_end_is_flagged():
+    """Adapt Media's seven Nov reports printed Reach and Frequency through Nov
+    28 and passed."""
+    from app.checks.rules import check_daily_ends_early
+    nov1, dec31 = dt.date(2026, 11, 1), dt.date(2026, 12, 31)
+    ctx = {"text": _adapt_text(28), "is_lifetime": False,
+           "date_range": (nov1, dt.date(2026, 11, 30)),
+           "flight": (dt.date(2026, 10, 1), dec31), "page_of": None}
+    out = check_daily_ends_early(ctx)
+    assert [f["code"] for f in out] == ["daily_ends_early"]
+    assert "Nov 28" in out[0]["title"]
+
+
+def test_a_daily_table_through_month_end_or_a_short_flight_is_fine():
+    from app.checks.rules import check_daily_ends_early
+    nov1, nov30 = dt.date(2026, 11, 1), dt.date(2026, 11, 30)
+    full = {"text": _adapt_text(30), "is_lifetime": False,
+            "date_range": (nov1, nov30), "flight": (nov1, dt.date(2026, 12, 31))}
+    assert check_daily_ends_early(full) == []
+    ended = dict(full, text=_adapt_text(20), flight=(nov1, dt.date(2026, 11, 20)))
+    assert check_daily_ends_early(ended) == []
+    early_pull = dict(full, text=_adapt_text(28, created="Nov 29, 2026"))
+    assert check_daily_ends_early(early_pull) == []
