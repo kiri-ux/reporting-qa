@@ -3147,6 +3147,92 @@ def check_variant_preview_links(ctx) -> list[dict]:
 # as the thing that is TRUE when the check passes, because that is how it is
 # read on the report page - a list of what was verified, not a list of rule
 # names. A rule that finds nothing has confirmed its label.
+# DAILY TABLES THAT STOP SHORT. A by-day widget pulled before the last days of
+# the month landed ends early and looks complete - Adapt Media's seven Nov
+# reports printed Reach and Frequency through Nov 28 and passed (Dec 2026).
+# Only tables with one ascending row per date are read, so a visitor list
+# repeating a date is not one. A flight ending before the period does too.
+DAY_ROW = re.compile(r"^[ \t]*([A-Z][a-z]{2} \d{1,2}, \d{4}|\d{1,2}/\d{1,2}/\d{4})(?=\s|$)")
+BY_DAY_TITLE = re.compile(r"(?:^|\s{2,})([A-Z][^\n]*?\bby Day)[ \t]*(?=\s{2,}|$)")
+PAGE_CHROME = re.compile(r"Digital Marketing Report|Date range|Created On|^\s*\d+\s*$")
+CREATED_ON = re.compile(r"Created On\s+([A-Z][a-z]{2} \d{1,2}, \d{4})")
+
+
+def _day(s: str):
+    for fmt in ("%b %d, %Y", "%m/%d/%Y"):
+        try:
+            return dt.datetime.strptime(s, fmt).date()
+        except ValueError:
+            pass
+    return None
+
+
+def _daily_tables(text: str) -> list[tuple[str, int, list]]:
+    """(title, offset, dates) for every by-day widget that is a date table."""
+    out = []
+    lines = text.split("\n")
+    offs, at = [], 0
+    for ln in lines:
+        offs.append(at)
+        at += len(ln) + 1
+    for i, ln in enumerate(lines):
+        m = BY_DAY_TITLE.search(ln)
+        if not m:
+            continue
+        dates, lead = [], 0
+        for nxt in lines[i + 1:]:
+            if not nxt.strip() or PAGE_CHROME.search(nxt):
+                continue
+            d = DAY_ROW.match(nxt)
+            if d:
+                day = _day(d.group(1))
+                if day:
+                    dates.append(day)
+                continue
+            lead += 1
+            if dates or BY_DAY_TITLE.search(nxt) or lead > 4:
+                break
+        if dates:
+            out.append((m.group(1).strip(), offs[i] + m.start(1), dates))
+    return out
+
+
+def check_daily_ends_early(ctx) -> list[dict]:
+    """A by-day table has to run to the end of the period it covers."""
+    if ctx.get("is_lifetime") or not ctx.get("date_range"):
+        return []
+    start, end = ctx["date_range"]
+    flight = ctx.get("flight")
+    if not flight or (flight[1] and flight[1] < end):
+        return []
+    text = ctx.get("text") or ""
+    made = CREATED_ON.search(text)
+    made = _day(made.group(1)) if made else None
+    if made and made <= end:
+        return []
+    out, seen = [], set()
+    fmt = "%b %d, %Y"
+    for title, at, dates in _daily_tables(text):
+        if len(dates) < 5 or any(b <= a for a, b in zip(dates, dates[1:])):
+            continue
+        if dates[0] < start or dates[-1] > end or dates[-1] >= end:
+            continue
+        if title in seen:
+            continue
+        seen.add(title)
+        out.append(_f("daily_ends_early", "warn",
+                      f"{title} ends {dates[-1].strftime('%b %d')}",
+                      f"Last row {dates[-1].strftime(fmt)}. The report covers "
+                      f"through {end.strftime(fmt)}.",
+                      [("First row", dates[0].strftime(fmt)),
+                       ("Last row", dates[-1].strftime(fmt)),
+                       ("Rows", str(len(dates))),
+                       ("Period end", end.strftime(fmt)),
+                       ("Flight end", flight[1].strftime(fmt) if flight[1] else "open")],
+                      where=_where(ctx, at, title)))
+    return out
+
+
 CHECKS: list[tuple] = [
     (check_headline_ctr,   "The headline CTR matches its own impressions and clicks"),
     (check_line_items,     "Line item totals add up to the headline"),
@@ -3195,6 +3281,7 @@ CHECKS: list[tuple] = [
     (check_completion_present,
      "Every video and audio product reports how much got watched"),
     (check_store_visits,    "Store visits agree with the store table"),
+    (check_daily_ends_early, "Every by-day table runs to the end of the period"),
 ]
 
 # Why a rule had nothing to do. "Nothing to check against" is true of every
@@ -3248,6 +3335,7 @@ SKIP_WHY = {
                       "this client, or the loaded one was read by older import "
                       "code",
     "check_date_range": "the report prints no date range",
+    "check_daily_ends_early": "a lifetime, or no flight or date range to compare",
     "check_client_wrong": "nothing on the report or its filename names a client",
     "check_pacing_off": "no order figures loaded for this client",
     "check_headline_ctr": "no top-line impressions or clicks on the report",
@@ -3379,6 +3467,9 @@ def _rule_applies(rule, ctx) -> bool:
                 and bool(line_item_names(text)))
     if name == "check_lifetime_goal":
         return bool(ctx.get("is_lifetime")) and bool(ctx.get("ordered"))
+    if name == "check_daily_ends_early":
+        return (not ctx.get("is_lifetime") and bool(ctx.get("date_range"))
+                and bool(ctx.get("flight")))
     if name == "check_pacing_off":
         # EITHER HALF IS ENOUGH. Impressions need the order's figures; spend
         # needs a budget on the order AND a spend on the report, and most
